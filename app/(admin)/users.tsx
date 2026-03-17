@@ -1,40 +1,107 @@
-import React from 'react';
-import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/hooks/useTheme';
+import { userApi, UserListResponse } from '../../src/services/userApi';
 import { AppHeader } from '../../src/components/shared/AppHeader';
 import { Avatar } from '../../src/components/shared/UIComponents';
+import { TextButton } from '../../src/components/shared/Buttons';
 import { FontFamily, FontSize, FontWeight } from '../../src/constants/typography';
 import { Spacing } from '../../src/constants/spacing';
-import { mockUsers } from '../../src/data/users';
 import { User } from '../../src/types/user';
+import { useConfirm } from '../../src/components/shared/ConfirmDialog';
+import { useToast } from '../../src/components/shared/ToastProvider';
 
 export default function AdminUsersScreen() {
     const theme = useTheme();
+    const { confirm } = useConfirm();
+    const toast = useToast();
+    const [users, setUsers] = useState<User[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    const fetchUsers = useCallback(async () => {
+        try {
+            const res = await userApi.listUsers({ limit: 100 });
+            setUsers(res.data.data.users);
+        } catch {
+            /* silent */
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchUsers();
+    }, [fetchUsers]);
+
+    const handleToggleBan = (user: User) => {
+        const action = user.isBanned ? 'Mở khóa' : 'Khóa';
+        confirm({
+            title: `${action} tài khoản`,
+            message: `${action} tài khoản của ${user.name}?`,
+            confirmText: action,
+            destructive: !user.isBanned,
+            onConfirm: async () => {
+                try {
+                    const res = await userApi.toggleBan(user.id);
+                    setUsers((prev) =>
+                        prev.map((u) =>
+                            u.id === user.id ? { ...u, isBanned: res.data.data.isBanned ?? !u.isBanned } : u,
+                        ),
+                    );
+                } catch {
+                    toast.error(`Không thể ${action.toLowerCase()} tài khoản`);
+                }
+            },
+        });
+    };
 
     const renderUser = ({ item }: { item: User }) => (
         <View style={[styles.userRow, { borderBottomColor: theme.border }]}>
-            <Avatar initial={item.avatarInitial} size={40} />
+            <Avatar name={item.name} size={40} />
             <View style={styles.userInfo}>
                 <Text style={[styles.userName, { color: theme.text }]}>{item.name}</Text>
                 <Text style={[styles.userEmail, { color: theme.muted }]}>{item.email}</Text>
             </View>
-            <View style={[styles.roleBadge, { borderColor: theme.accent }]}>
-                <Text style={[styles.roleText, { color: theme.accent }]}>
-                    {item.role.toUpperCase()}
-                </Text>
+            <View style={styles.userActions}>
+                <View style={[styles.roleBadge, { borderColor: theme.accent }]}>
+                    <Text style={[styles.roleText, { color: theme.accent }]}>
+                        {item.role.toUpperCase()}
+                    </Text>
+                </View>
+                {item.role !== 'admin' && (
+                    <TextButton
+                        title={item.isBanned ? 'Mở khóa' : 'Khóa'}
+                        onPress={() => handleToggleBan(item)}
+                        color={item.isBanned ? theme.accent : theme.error}
+                    />
+                )}
             </View>
         </View>
     );
+
+    if (loading) {
+        return (
+            <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]}>
+                <AppHeader title="Quản lý người dùng" showBack />
+                <ActivityIndicator style={{ marginTop: Spacing['3xl'] }} color={theme.accent} />
+            </SafeAreaView>
+        );
+    }
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]}>
             <AppHeader title="Quản lý người dùng" showBack />
             <FlatList
-                data={mockUsers}
+                data={users}
                 keyExtractor={(item) => item.id}
                 renderItem={renderUser}
                 contentContainerStyle={styles.listContent}
+                refreshControl={
+                    <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchUsers(); }} />
+                }
             />
         </SafeAreaView>
     );
@@ -63,6 +130,10 @@ const styles = StyleSheet.create({
         fontFamily: FontFamily.sans,
         fontSize: FontSize.xs,
         marginTop: 2,
+    },
+    userActions: {
+        alignItems: 'flex-end',
+        gap: 4,
     },
     roleBadge: {
         borderWidth: 1,

@@ -1,26 +1,56 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/hooks/useTheme';
-import { useArticleStore } from '../../src/store/articleStore';
+import { statsApi, AdminStats } from '../../src/services/statsApi';
 import { AppHeader } from '../../src/components/shared/AppHeader';
 import { StatCard, Divider } from '../../src/components/shared/UIComponents';
 import { FontFamily, FontSize, FontWeight } from '../../src/constants/typography';
 import { Spacing } from '../../src/constants/spacing';
-import { mockUsers } from '../../src/data/users';
 
 export default function AdminDashboard() {
     const theme = useTheme();
     const router = useRouter();
-    const articles = useArticleStore((s) => s.articles);
-    const pendingArticles = articles.filter((a) => a.status === 'pending');
+    const [stats, setStats] = useState<AdminStats | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    const loadStats = useCallback(async () => {
+        try {
+            const res = await statsApi.getAdminStats();
+            setStats(res.data.data);
+        } catch {
+            /* fail silently – stats cards show 0 */
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadStats();
+    }, [loadStats]);
 
     const navItems = [
-        { label: 'Quản lý người dùng', route: '/(admin)/users' },
-        { label: 'Duyệt bài viết', route: '/(admin)/moderation', count: pendingArticles.length },
-        { label: 'Quản lý chuyên mục', route: '/(admin)/categories' },
-        { label: 'Yêu cầu Author', route: '/(admin)/author-requests' },
+        {
+            label: 'Quản lý người dùng',
+            route: '/(admin)/users',
+            count: stats?.totalUsers,
+        },
+        {
+            label: 'Duyệt bài viết',
+            route: '/(admin)/moderation',
+            count: stats?.pendingArticles,
+        },
+        {
+            label: 'Quản lý chuyên mục',
+            route: '/(admin)/categories',
+            count: stats?.totalCategories,
+        },
+        {
+            label: 'Yêu cầu Author',
+            route: '/(admin)/author-requests',
+            count: stats?.pendingRequests,
+        },
     ];
 
     return (
@@ -29,13 +59,17 @@ export default function AdminDashboard() {
 
             <ScrollView contentContainerStyle={styles.scrollContent}>
                 {/* Stats */}
-                <View style={styles.statsRow}>
-                    <StatCard label="Người dùng" value={mockUsers.length} />
-                    <View style={{ width: Spacing.sm }} />
-                    <StatCard label="Bài viết" value={articles.length} />
-                    <View style={{ width: Spacing.sm }} />
-                    <StatCard label="Chờ duyệt" value={pendingArticles.length} />
-                </View>
+                {loading ? (
+                    <ActivityIndicator style={{ marginVertical: Spacing.xl }} color={theme.accent} />
+                ) : (
+                    <View style={styles.statsRow}>
+                        <StatCard label="Người dùng" value={stats?.totalUsers ?? 0} />
+                        <View style={{ width: Spacing.sm }} />
+                        <StatCard label="Bài viết" value={stats?.totalArticles ?? 0} />
+                        <View style={{ width: Spacing.sm }} />
+                        <StatCard label="Chờ duyệt" value={stats?.pendingArticles ?? 0} />
+                    </View>
+                )}
 
                 <Divider />
 

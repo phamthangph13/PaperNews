@@ -1,81 +1,121 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, StatusBar, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../hooks/useTheme';
+import { Icon, IconName } from './Icon';
 import { FontFamily, FontSize, FontWeight } from '../../constants/typography';
 import { Spacing } from '../../constants/spacing';
-import { Layout } from '../../constants/layout';
 
 interface AppHeaderProps {
-    title: string;
+    title?: string;
     showBack?: boolean;
+    leftIcon?: IconName;
+    rightIcon?: IconName;
+    rightIcon2?: IconName;
     rightText?: string;
+    rightComponent?: React.ReactNode;
+    onLeftPress?: () => void;
     onRightPress?: () => void;
+    onRight2Press?: () => void;
+    transparent?: boolean;
+    lightContent?: boolean;
 }
 
-export function AppHeader({ title, showBack, rightText, onRightPress }: AppHeaderProps) {
+export function AppHeader({
+    title,
+    showBack,
+    leftIcon,
+    rightIcon,
+    rightIcon2,
+    rightText,
+    rightComponent,
+    onLeftPress,
+    onRightPress,
+    onRight2Press,
+    transparent = false,
+    lightContent = false,
+}: AppHeaderProps) {
     const theme = useTheme();
     const router = useRouter();
 
+    const resolvedLeftIcon: IconName | undefined = showBack ? 'arrow-back' : leftIcon;
+    const resolvedOnLeftPress = showBack
+        ? () => { router.canGoBack() ? router.back() : router.replace('/'); }
+        : onLeftPress;
+    const textColor = lightContent ? '#FFFFFF' : theme.text;
+    const iconColor = lightContent ? '#FFFFFF' : theme.text;
+
     return (
-        <View style={[styles.container, { backgroundColor: theme.bg, borderBottomColor: theme.border }]}>
-            <View style={styles.left}>
-                {showBack && (
-                    <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-                        <Text style={[styles.backText, { color: theme.secondary }]}>Quay lại</Text>
+        <View style={[
+            styles.header,
+            !transparent && { backgroundColor: theme.bg, borderBottomColor: theme.borderLight, borderBottomWidth: StyleSheet.hairlineWidth },
+        ]}>
+            <View style={styles.headerLeft}>
+                {resolvedLeftIcon && resolvedOnLeftPress && (
+                    <TouchableOpacity onPress={resolvedOnLeftPress} style={styles.headerIconBtn} activeOpacity={0.6}>
+                        <Icon name={resolvedLeftIcon} size={24} color={iconColor} />
                     </TouchableOpacity>
                 )}
             </View>
-
-            <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
-                {title}
-            </Text>
-
-            <View style={styles.right}>
-                {rightText && onRightPress && (
-                    <TouchableOpacity onPress={onRightPress}>
-                        <Text style={[styles.rightText, { color: theme.accent }]}>{rightText}</Text>
+            {title ? (
+                <Text style={[styles.headerTitle, { color: textColor }]} numberOfLines={1}>{title}</Text>
+            ) : (
+                <View style={{ flex: 1 }} />
+            )}
+            <View style={styles.headerRight}>
+                {rightIcon2 && onRight2Press && (
+                    <TouchableOpacity onPress={onRight2Press} style={styles.headerIconBtn} activeOpacity={0.6}>
+                        <Icon name={rightIcon2} size={22} color={iconColor} />
                     </TouchableOpacity>
                 )}
+                {rightText && onRightPress ? (
+                    <TouchableOpacity onPress={onRightPress} style={styles.headerIconBtn} activeOpacity={0.6}>
+                        <Text style={[styles.headerRightText, { color: theme.accent }]}>{rightText}</Text>
+                    </TouchableOpacity>
+                ) : rightIcon && onRightPress ? (
+                    <TouchableOpacity onPress={onRightPress} style={styles.headerIconBtn} activeOpacity={0.6}>
+                        <Icon name={rightIcon} size={22} color={iconColor} />
+                    </TouchableOpacity>
+                ) : rightComponent ? rightComponent : null}
             </View>
         </View>
     );
 }
 
+const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : (StatusBar.currentHeight || 0) + 4;
+
 const styles = StyleSheet.create({
-    container: {
-        height: Layout.headerHeight,
+    header: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: Spacing.lg,
-        borderBottomWidth: StyleSheet.hairlineWidth,
+        paddingTop: STATUSBAR_HEIGHT,
+        paddingHorizontal: Spacing.sm,
+        paddingBottom: Spacing.sm,
+        minHeight: STATUSBAR_HEIGHT + 48,
     },
-    left: {
-        flex: 1,
+    headerLeft: {
+        width: 48,
         alignItems: 'flex-start',
     },
-    title: {
-        flex: 2,
-        textAlign: 'center',
-        fontFamily: FontFamily.sansMedium,
-        fontSize: FontSize.md,
-        fontWeight: FontWeight.semibold,
-    },
-    right: {
+    headerTitle: {
         flex: 1,
-        alignItems: 'flex-end',
+        fontFamily: FontFamily.serif,
+        fontSize: FontSize.lg,
+        fontWeight: FontWeight.bold,
+        textAlign: 'center',
     },
-    backButton: {
-        paddingVertical: Spacing.xs,
+    headerRight: {
+        width: 96,
+        flexDirection: 'row',
+        justifyContent: 'flex-end',
     },
-    backText: {
-        fontFamily: FontFamily.sans,
-        fontSize: FontSize.base,
+    headerIconBtn: {
+        padding: Spacing.sm,
+        borderRadius: 10,
     },
-    rightText: {
+    headerRightText: {
         fontFamily: FontFamily.sansMedium,
         fontSize: FontSize.base,
-        fontWeight: FontWeight.medium,
+        fontWeight: FontWeight.semibold,
     },
 });

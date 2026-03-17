@@ -1,37 +1,66 @@
-import React from 'react';
-import { View, Text, FlatList, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/hooks/useTheme';
+import { authorRequestApi } from '../../src/services/authorRequestApi';
 import { AppHeader } from '../../src/components/shared/AppHeader';
 import { SolidButton, TextButton } from '../../src/components/shared/Buttons';
 import { Avatar, EmptyState } from '../../src/components/shared/UIComponents';
 import { FontFamily, FontSize, FontWeight } from '../../src/constants/typography';
 import { Spacing } from '../../src/constants/spacing';
 import { AuthorRequest } from '../../src/types/user';
-
-const mockRequests: AuthorRequest[] = [
-    {
-        id: '1',
-        userId: '4',
-        userName: 'Phạm Hồng Đào',
-        userEmail: 'dao.pham@email.com',
-        reason: 'Tôi muốn chia sẻ kiến thức về lập trình và công nghệ',
-        status: 'pending',
-        createdAt: '2025-03-09T10:00:00Z',
-    },
-];
+import { useConfirm } from '../../src/components/shared/ConfirmDialog';
+import { useToast } from '../../src/components/shared/ToastProvider';
 
 export default function AuthorRequestsScreen() {
     const theme = useTheme();
-    const pendingRequests = mockRequests.filter((r) => r.status === 'pending');
+    const { confirm } = useConfirm();
+    const toast = useToast();
+    const [requests, setRequests] = useState<AuthorRequest[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    const fetchRequests = useCallback(async () => {
+        try {
+            const res = await authorRequestApi.list({ status: 'pending' });
+            setRequests(res.data.data.requests);
+        } catch {
+            /* silent */
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchRequests();
+    }, [fetchRequests]);
+
+    const handleAction = (id: string, action: 'approved' | 'rejected') => {
+        const label = action === 'approved' ? 'Chấp nhận' : 'Từ chối';
+        confirm({
+            title: label,
+            message: `Bạn có chắc muốn ${label.toLowerCase()} yêu cầu này?`,
+            confirmText: label,
+            destructive: action === 'rejected',
+            onConfirm: async () => {
+                try {
+                    await authorRequestApi.handle(id, action);
+                    setRequests((prev) => prev.filter((r) => r.id !== id));
+                } catch {
+                    toast.error(`Không thể ${label.toLowerCase()} yêu cầu`);
+                }
+            },
+        });
+    };
 
     const renderRequest = ({ item }: { item: AuthorRequest }) => (
         <View style={[styles.card, { borderBottomColor: theme.border }]}>
             <View style={styles.userRow}>
-                <Avatar initial={item.userName.charAt(0)} size={40} />
+                <Avatar name={item.user.name} size={40} />
                 <View style={styles.userInfo}>
-                    <Text style={[styles.userName, { color: theme.text }]}>{item.userName}</Text>
-                    <Text style={[styles.userEmail, { color: theme.muted }]}>{item.userEmail}</Text>
+                    <Text style={[styles.userName, { color: theme.text }]}>{item.user.name}</Text>
+                    <Text style={[styles.userEmail, { color: theme.muted }]}>{item.user.email}</Text>
                 </View>
             </View>
 
@@ -40,32 +69,44 @@ export default function AuthorRequestsScreen() {
             </Text>
 
             <View style={styles.actions}>
-                <SolidButton title="Chấp nhận" onPress={() => { }} />
+                <SolidButton title="Chấp nhận" onPress={() => handleAction(item.id, 'approved')} />
                 <TextButton
                     title="Từ chối"
-                    onPress={() => { }}
-                    color={theme.danger}
+                    onPress={() => handleAction(item.id, 'rejected')}
+                    color={theme.error}
                     style={{ marginTop: Spacing.xs }}
                 />
             </View>
         </View>
     );
 
+    if (loading) {
+        return (
+            <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]}>
+                <AppHeader title="Yêu cầu Author" showBack />
+                <ActivityIndicator style={{ marginTop: Spacing['3xl'] }} color={theme.accent} />
+            </SafeAreaView>
+        );
+    }
+
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]}>
             <AppHeader title="Yêu cầu Author" showBack />
 
-            {pendingRequests.length === 0 ? (
+            {requests.length === 0 ? (
                 <EmptyState
                     title="Không có yêu cầu"
                     message="Hiện tại không có yêu cầu trở thành Author nào"
                 />
             ) : (
                 <FlatList
-                    data={pendingRequests}
+                    data={requests}
                     keyExtractor={(item) => item.id}
                     renderItem={renderRequest}
                     contentContainerStyle={styles.listContent}
+                    refreshControl={
+                        <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchRequests(); }} />
+                    }
                 />
             )}
         </SafeAreaView>

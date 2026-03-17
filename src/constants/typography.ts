@@ -28,6 +28,7 @@ export const FontFamily = {
 };
 
 export const FontSize = {
+    xxs: 9,
     xs: 11,
     sm: 13,
     base: 15,

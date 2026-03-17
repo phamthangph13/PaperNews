@@ -1,23 +1,33 @@
 export type UserRole = 'user' | 'author' | 'admin';
 
 export interface User {
-    id: string;
-    name: string;
-    email: string;
-    bio: string;
-    role: UserRole;
-    avatarInitial: string;
-    createdAt: string;
-    articleCount?: number;
-    isBanned?: boolean;
+  id: string;
+  name: string;
+  email: string;
+  bio: string;
+  role: UserRole;
+  avatarUrl?: string;
+  avatarInitial: string;
+  isVerified?: boolean;
+  isBanned?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  articleCount?: number;
+  website?: string;
+  facebookUrl?: string;
+  twitterUrl?: string;
+  followersCount?: number;
+  followingCount?: number;
 }
 
 export interface AuthorRequest {
+  id: string;
+  user: {
     id: string;
-    userId: string;
-    userName: string;
-    userEmail: string;
-    reason: string;
-    status: 'pending' | 'approved' | 'rejected';
-    createdAt: string;
+    name: string;
+    email: string;
+  };
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
 }

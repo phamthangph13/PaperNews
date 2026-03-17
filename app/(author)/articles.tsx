@@ -1,30 +1,60 @@
-import React, { useState } from 'react';
-import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, FlatList, StyleSheet, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/hooks/useTheme';
-import { useAuthStore } from '../../src/store/authStore';
 import { useArticleStore } from '../../src/store/articleStore';
 import { AppHeader } from '../../src/components/shared/AppHeader';
 import { Badge, EmptyState } from '../../src/components/shared/UIComponents';
 import { FontFamily, FontSize, FontWeight } from '../../src/constants/typography';
 import { Spacing } from '../../src/constants/spacing';
 import { formatDate } from '../../src/utils/formatters';
-import { ArticleStatus } from '../../src/types/article';
+import { ArticleStatus, Article } from '../../src/types/article';
+import { useConfirm } from '../../src/components/shared/ConfirmDialog';
 
 type FilterTab = 'all' | ArticleStatus;
 
 export default function AuthorArticlesScreen() {
     const theme = useTheme();
     const router = useRouter();
-    const user = useAuthStore((s) => s.user);
-    const getArticlesByAuthor = useArticleStore((s) => s.getArticlesByAuthor);
+    const { confirm } = useConfirm();
+    const fetchArticles = useArticleStore((s) => s.fetchArticles);
+    const articles = useArticleStore((s) => s.articles);
+    const isLoading = useArticleStore((s) => s.isLoading);
+    const deleteArticle = useArticleStore((s) => s.deleteArticle);
     const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
+    const [refreshing, setRefreshing] = useState(false);
 
-    const myArticles = getArticlesByAuthor(user?.id || '');
-    const filtered = activeFilter === 'all'
-        ? myArticles
-        : myArticles.filter((a) => a.status === activeFilter);
+    const loadArticles = useCallback(async () => {
+        const params: any = { sortBy: 'updatedAt', sortOrder: 'desc' };
+        if (activeFilter !== 'all') {
+            params.status = activeFilter;
+        }
+        await fetchArticles(params);
+    }, [activeFilter]);
+
+    useEffect(() => {
+        loadArticles();
+    }, [loadArticles]);
+
+    const onRefresh = useCallback(async () => {
+        setRefreshing(true);
+        await loadArticles();
+        setRefreshing(false);
+    }, [loadArticles]);
+
+    const handleDelete = (article: Article) => {
+        confirm({
+            title: 'Xóa bài viết',
+            message: `Bạn có chắc muốn xóa "${article.title}"?`,
+            confirmText: 'Xóa',
+            destructive: true,
+            onConfirm: async () => {
+                await deleteArticle(article.id);
+                loadArticles();
+            },
+        });
+    };
 
     const filters: { key: FilterTab; label: string }[] = [
         { key: 'all', label: 'Tất cả' },
@@ -61,12 +91,15 @@ export default function AuthorArticlesScreen() {
                 ))}
             </View>
 
-            {filtered.length === 0 ? (
+            {isLoading && !refreshing ? (
+                <ActivityIndicator style={{ marginTop: Spacing['3xl'] }} color={theme.accent} />
+            ) : articles.length === 0 ? (
                 <EmptyState title="Không có bài viết" message="Không có bài viết nào trong mục này" />
             ) : (
                 <FlatList
-                    data={filtered}
+                    data={articles}
                     keyExtractor={(item) => item.id}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
                     renderItem={({ item }) => (
                         <TouchableOpacity
                             style={[styles.articleRow, { borderBottomColor: theme.border }]}
@@ -80,16 +113,24 @@ export default function AuthorArticlesScreen() {
                                     <Text style={[styles.articleDate, { color: theme.muted }]}>
                                         {formatDate(item.updatedAt)}
                                     </Text>
-                                    <Badge status={item.status} style={{ marginLeft: Spacing.xs }} />
+                                    <View style={{ marginLeft: Spacing.xs }}><Badge text={item.status} /></View>
                                 </View>
                             </View>
 
-                            <TouchableOpacity
-                                onPress={() => router.push(`/(author)/edit/${item.id}`)}
-                                style={styles.editButton}
-                            >
-                                <Text style={[styles.editText, { color: theme.accent }]}>Sửa</Text>
-                            </TouchableOpacity>
+                            <View style={styles.rowActions}>
+                                <TouchableOpacity
+                                    onPress={() => router.push(`/(author)/edit/${item.id}`)}
+                                    style={styles.editButton}
+                                >
+                                    <Text style={[styles.editText, { color: theme.accent }]}>Sửa</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => handleDelete(item)}
+                                    style={styles.editButton}
+                                >
+                                    <Text style={[styles.editText, { color: theme.error }]}>Xóa</Text>
+                                </TouchableOpacity>
+                            </View>
                         </TouchableOpacity>
                     )}
                     contentContainerStyle={styles.listContent}
@@ -142,9 +183,13 @@ const styles = StyleSheet.create({
         fontFamily: FontFamily.sans,
         fontSize: FontSize.xs,
     },
+    rowActions: {
+        flexDirection: 'row',
+        gap: Spacing.xs,
+    },
     editButton: {
         paddingVertical: Spacing.xs,
-        paddingHorizontal: Spacing.sm,
+        paddingHorizontal: Spacing.xs,
     },
     editText: {
         fontFamily: FontFamily.sansMedium,

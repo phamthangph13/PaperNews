@@ -1,37 +1,106 @@
-import React from 'react';
-import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/hooks/useTheme';
+import { categoryApi } from '../../src/services/categoryApi';
 import { AppHeader } from '../../src/components/shared/AppHeader';
 import { TextButton } from '../../src/components/shared/Buttons';
 import { FontFamily, FontSize, FontWeight } from '../../src/constants/typography';
 import { Spacing } from '../../src/constants/spacing';
-import { mockCategories } from '../../src/data/categories';
-import { Category } from '../../src/types/category';
+import { Category } from '../../src/types/article';
+import { useConfirm } from '../../src/components/shared/ConfirmDialog';
+import { useToast } from '../../src/components/shared/ToastProvider';
 
 export default function AdminCategoriesScreen() {
     const theme = useTheme();
+    const { confirm, prompt } = useConfirm();
+    const toast = useToast();
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    const fetchCategories = useCallback(async () => {
+        try {
+            const res = await categoryApi.list();
+            setCategories(res.data.data);
+        } catch {
+            /* silent */
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchCategories();
+    }, [fetchCategories]);
+
+    const handleAdd = () => {
+        prompt({
+            title: 'Thêm chuyên mục',
+            message: 'Nhập tên chuyên mục',
+            placeholder: 'Tên chuyên mục...',
+            confirmText: 'Thêm',
+            onConfirm: async (name) => {
+                try {
+                    const res = await categoryApi.create(name);
+                    setCategories((prev) => [...prev, res.data.data]);
+                } catch {
+                    toast.error('Không thể thêm chuyên mục');
+                }
+            },
+        });
+    };
+
+    const handleDelete = (id: string, name: string) => {
+        confirm({
+            title: 'Xóa chuyên mục',
+            message: `Xóa "${name}"?`,
+            confirmText: 'Xóa',
+            destructive: true,
+            onConfirm: async () => {
+                try {
+                    await categoryApi.delete(id);
+                    setCategories((prev) => prev.filter((c) => c.id !== id));
+                } catch {
+                    toast.error('Không thể xóa chuyên mục');
+                }
+            },
+        });
+    };
 
     const renderCategory = ({ item }: { item: Category }) => (
         <View style={[styles.categoryRow, { borderBottomColor: theme.border }]}>
             <View style={styles.categoryInfo}>
                 <Text style={[styles.categoryName, { color: theme.text }]}>{item.name}</Text>
                 <Text style={[styles.categoryMeta, { color: theme.muted }]}>
-                    {item.articleCount} bài viết · /{item.slug}
+                    {item.articleCount ?? 0} bài viết · /{item.slug}
                 </Text>
             </View>
-            <TextButton title="Sửa" onPress={() => { }} />
+            <TextButton title="Xóa" onPress={() => handleDelete(item.id, item.name)} color={theme.error} />
         </View>
     );
 
+    if (loading) {
+        return (
+            <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]}>
+                <AppHeader title="Quản lý chuyên mục" showBack />
+                <ActivityIndicator style={{ marginTop: Spacing['3xl'] }} color={theme.accent} />
+            </SafeAreaView>
+        );
+    }
+
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]}>
-            <AppHeader title="Quản lý chuyên mục" showBack rightText="Thêm" onRightPress={() => { }} />
+            <AppHeader title="Quản lý chuyên mục" showBack rightText="Thêm" onRightPress={handleAdd} />
             <FlatList
-                data={mockCategories}
+                data={categories}
                 keyExtractor={(item) => item.id}
                 renderItem={renderCategory}
                 contentContainerStyle={styles.listContent}
+                refreshControl={
+                    <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchCategories(); }} />
+                }
             />
         </SafeAreaView>
     );
